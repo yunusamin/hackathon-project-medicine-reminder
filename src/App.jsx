@@ -4,7 +4,7 @@ import './App.css'
 
 async function loadTasks() {
   if (!supabase) return { data: [], error: null }
-  return supabase.from('tasks').select('id, title, done')
+  return supabase.from('tasks').select('id, title, done').order('id', { ascending: true })
 }
 
 function App() {
@@ -27,6 +27,15 @@ function App() {
     })
   }, [])
 
+  async function refreshTasks() {
+    const { data, error: fetchError } = await loadTasks()
+    if (fetchError) {
+      setError(fetchError.message)
+    } else {
+      setTasks(data ?? [])
+    }
+  }
+
   async function handleAddTask(event) {
     event.preventDefault()
     if (!supabase) return
@@ -45,15 +54,27 @@ function App() {
       setError(insertError.message)
     } else {
       setTitle('')
-      const { data, error: fetchError } = await loadTasks()
-      if (fetchError) {
-        setError(fetchError.message)
-      } else {
-        setTasks(data ?? [])
-      }
+      await refreshTasks()
     }
 
     setAdding(false)
+  }
+
+  async function handleMarkDone(taskId) {
+    if (!supabase) return
+
+    setError(null)
+
+    const { error: updateError } = await supabase
+      .from('tasks')
+      .update({ done: true })
+      .eq('id', taskId)
+
+    if (updateError) {
+      setError(updateError.message)
+    } else {
+      await refreshTasks()
+    }
   }
 
   return (
@@ -79,10 +100,29 @@ function App() {
       {!loading && !error && tasks.length === 0 && <p>No tasks found.</p>}
 
       {!loading && !error && tasks.length > 0 && (
-        <ul>
+        <ul style={{ listStyle: 'none', padding: 0 }}>
           {tasks.map((task) => (
-            <li key={task.id}>
-              #{task.id} — {task.title} ({task.done ? 'Done' : 'Not done'})
+            <li
+              key={task.id}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '0.5rem 0.75rem',
+                marginBottom: '0.5rem',
+                borderRadius: '4px',
+                backgroundColor: task.done ? '#d4edda' : 'transparent',
+                color: task.done ? '#155724' : 'inherit',
+              }}
+            >
+              <span>
+                #{task.id} — {task.title} ({task.done ? 'Done' : 'Not done'})
+              </span>
+              {!task.done && (
+                <button type="button" onClick={() => handleMarkDone(task.id)}>
+                  Done
+                </button>
+              )}
             </li>
           ))}
         </ul>
